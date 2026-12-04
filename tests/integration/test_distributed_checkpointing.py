@@ -95,7 +95,7 @@ def _ddp_streaming_worker(
 
         # Resume on all ranks from the single rank-0 checkpoint file.
         restored_loader = make_loader()
-        loaded_state = torch.load(ckpt_path, weights_only=False)
+        loaded_state = torch.load(ckpt_path, weights_only=True)
         restored_loader.load_state_dict(loaded_state)
 
         seen_after: list[int] = []
@@ -165,7 +165,7 @@ def _ddp_keyed_worker(
         distributed.barrier()
 
         restored_loader = make_loader()
-        restored_loader.load_state_dict(torch.load(ckpt_path, weights_only=False))
+        restored_loader.load_state_dict(torch.load(ckpt_path, weights_only=True))
         seen_after: list[int] = []
         for batch in restored_loader:
             seen_after.extend(int(item) for item in batch["id"].tolist())
@@ -195,7 +195,7 @@ def test_multi_rank_streaming_checkpoint_and_resume_with_workers(tmp_path: Path,
 
     combined: list[int] = []
     for rank in range(world_size):
-        record = torch.load(output_dir / f"rank_{rank}.pt", weights_only=False)
+        record = torch.load(output_dir / f"rank_{rank}.pt", weights_only=True)
         assert record["before"]
         assert record["after"]
         combined.extend(record["before"])
@@ -224,7 +224,7 @@ def test_multi_rank_keyed_checkpoint_and_resume_with_workers(tmp_path: Path) -> 
 
     combined: list[int] = []
     for rank in range(world_size):
-        record = torch.load(output_dir / f"rank_{rank}.pt", weights_only=False)
+        record = torch.load(output_dir / f"rank_{rank}.pt", weights_only=True)
         assert record["before"]
         assert record["after"]
         combined.extend(record["before"])
@@ -249,8 +249,8 @@ class _RecordingLightningModule(lightning.LightningModule):
 
     def on_train_batch_end(
         self,
-        outputs: torch.Tensor,
-        batch: dict[str, torch.Tensor],
+        outputs: Any,
+        batch: Any,
         batch_idx: int,
     ) -> None:
         del outputs, batch, batch_idx
