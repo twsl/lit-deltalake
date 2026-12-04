@@ -2,6 +2,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
+from torch.distributed.checkpoint.stateful import Stateful
 from typing_extensions import TypeVar
 
 SampleT = TypeVar("SampleT", default=dict[str, object])
@@ -53,7 +54,7 @@ class ColumnSpec:
 
 
 @dataclass(frozen=True, slots=True)
-class DeltaScan:
+class DeltaScan(Stateful):
     """Engine-independent read configuration for one Delta table snapshot."""
 
     table_uri: str
@@ -74,3 +75,43 @@ class DeltaScan:
             raise ValueError("Delta table version must be non-negative.")
         if self.batch_size < 1:
             raise ValueError("Delta scan batch_size must be positive.")
+
+    def state_dict(self) -> dict[str, Any]:
+        """Return the scan configuration in a serializable state shape."""
+        return {
+            "table_uri": self.table_uri,
+            "columns": self.columns,
+            "filters": self.filters,
+            "version": self.version,
+            "storage_options": dict(self.storage_options) if self.storage_options is not None else None,
+            "batch_size": self.batch_size,
+        }
+
+    def load_state_dict(self, state_dict: dict[str, Any]) -> None:
+        """Restore scan configuration in place."""
+        if not isinstance(state_dict, dict):
+            raise TypeError("scan state must be a dictionary.")
+        current = self.state_dict()
+        table_uri = state_dict.get("table_uri", current["table_uri"])
+        columns = state_dict.get("columns", current["columns"])
+        filters = state_dict.get("filters", current["filters"])
+        version = state_dict.get("version", current["version"])
+        storage_options = state_dict.get("storage_options", current["storage_options"])
+        batch_size = state_dict.get("batch_size", current["batch_size"])
+
+        if columns is not None:
+            columns = tuple(columns)
+        if not isinstance(filters, (tuple, list)):
+            raise TypeError("filters must be a tuple or list.")
+        if not all(isinstance(filter_clause, Filter) for filter_clause in filters):
+            raise TypeError("filters must contain Filter values.")
+        if storage_options is not None:
+            storage_options = dict(storage_options)
+
+        object.__setattr__(self, "table_uri", table_uri)
+        object.__setattr__(self, "columns", columns)
+        object.__setattr__(self, "filters", tuple(filters))
+        object.__setattr__(self, "version", version)
+        object.__setattr__(self, "storage_options", storage_options)
+        object.__setattr__(self, "batch_size", batch_size)
+        self.__post_init__()

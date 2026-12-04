@@ -4,7 +4,7 @@ from typing import Any, cast
 
 import pytest
 
-from lit_deltalake.readers.sail import start_sail_spark_connect_server
+from lit_deltalake.readers.sail import SailDeltaReader, start_sail_spark_connect_server
 import lit_deltalake.readers.spark as spark_module
 from lit_deltalake.readers.spark import SparkDeltaReader
 from lit_deltalake.readers.types import DeltaScan, Filter
@@ -183,6 +183,31 @@ def test_spark_reader_rejects_multi_rank_distributed_loading(monkeypatch: pytest
 
     with pytest.raises(InvalidDatasetConfigurationError, match="cannot source-shard"):
         list(SparkDeltaReader(session).scan(DeltaScan("table")))
+
+
+@pytest.mark.parametrize("reader_type", [SparkDeltaReader, SailDeltaReader])
+def test_concrete_reader_state_round_trip_preserves_session(
+    monkeypatch: pytest.MonkeyPatch,
+    reader_type: type[SparkDeltaReader],
+) -> None:
+    monkeypatch.setattr(SparkDeltaReader, "_validate_pyspark", staticmethod(lambda: None))
+    monkeypatch.setattr(SailDeltaReader, "_validate_pysail", staticmethod(lambda: None))
+    session = object()
+    reader = reader_type(cast(Any, session))
+    reader._state["cursor"] = 7
+
+    restored = reader_type(cast(Any, session))
+    restored.load_state_dict(reader.state_dict())
+
+    assert restored.state_dict() == {"cursor": 7}
+    assert restored.session is session
+
+
+def test_spark_reader_state_rejects_non_dictionary() -> None:
+    reader = SparkDeltaReader(cast(Any, object()))
+
+    with pytest.raises(TypeError, match="reader state"):
+        reader.load_state_dict(cast(Any, []))
 
 
 def test_spark_reader_uses_active_session_when_session_is_omitted(monkeypatch: pytest.MonkeyPatch) -> None:

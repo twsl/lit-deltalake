@@ -1,9 +1,14 @@
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
+from deltalake import DeltaTable, write_deltalake
 import pyarrow as pa
+import pyarrow.dataset as ds
+import pytest
 from torch.utils.data import DataLoader
 
+from lit_deltalake.dataloaders import DeltaDataLoader
 from lit_deltalake.datasets import DeltaIterableDataset
 from lit_deltalake.readers import DeltaRsReader
 from lit_deltalake.readers.types import DeltaScan, Filter
@@ -27,7 +32,7 @@ def test_delta_rs_reader_projects_filters_and_shards_workers() -> None:
         ),
     )
 
-    batches = list(DataLoader(dataset, batch_size=1, num_workers=2, multiprocessing_context="spawn"))
+    batches = list(DeltaDataLoader(dataset, batch_size=1, num_workers=2, multiprocessing_context="spawn"))
     identifiers = {batch["event_id"][0] for batch in batches}
 
     assert len(identifiers) == 95
@@ -42,6 +47,56 @@ def test_delta_rs_reader_streams_record_batches() -> None:
     batches: Iterator[pa.RecordBatch] = reader.scan(request)
 
     assert [batch.num_rows for batch in batches] == [32, 32, 32, 4]
+
+
+def test_delta_rs_shard_assignment_is_independent_of_fragment_enumeration(tmp_path: Path) -> None:
+    table_path = tmp_path / "table"
+    for identifier in range(4):
+        write_deltalake(str(table_path), pa.table({"id": [identifier]}), mode="append")
+
+    class ReversedFragments:
+        def __init__(self, dataset: Any) -> None:
+            self.dataset = dataset
+
+        def get_fragments(self, **kwargs: Any) -> Iterator[Any]:
+            return iter(reversed(list(self.dataset.get_fragments(**kwargs))))
+
+    class ReversedTable:
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            self.table = DeltaTable(*args, **kwargs)
+
+        def to_pyarrow_dataset(self) -> ReversedFragments:
+            return ReversedFragments(self.table.to_pyarrow_dataset())
+
+    class ReversedReader(DeltaRsReader):
+        @staticmethod
+        def _load_dependencies() -> tuple[Any, Any]:
+            return ReversedTable, ds
+
+    request = DeltaScan(str(table_path), columns=("id",))
+    for shard_id in range(2):
+        original = [row for batch in DeltaRsReader().scan_shard(request, shard_id, 2) for row in batch.to_pylist()]
+        reversed_order = [
+            row for batch in ReversedReader().scan_shard(request, shard_id, 2) for row in batch.to_pylist()
+        ]
+        assert reversed_order == original
+
+
+@pytest.mark.parametrize("shard_order", [None, "other_order"])
+def test_delta_rs_checkpoint_rejects_incompatible_shard_order(shard_order: str | None) -> None:
+    scan = DeltaScan(str(SAMPLE_TABLE), columns=("event_id",))
+    dataset = DeltaIterableDataset(str(SAMPLE_TABLE), DeltaRsReader(), scan)
+    next(iter(dataset))
+    state = dataset.state_dict()
+    assert state["shard_order"] == "fragment_path_v1"
+    if shard_order is None:
+        state.pop("shard_order")
+    else:
+        state["shard_order"] = shard_order
+
+    restored = DeltaIterableDataset(str(SAMPLE_TABLE), DeltaRsReader(), scan)
+    with pytest.raises(ValueError, match="shard order"):
+        restored.load_state_dict(state)
 
 
 def test_delta_rs_reader_reports_filtered_scan_length() -> None:

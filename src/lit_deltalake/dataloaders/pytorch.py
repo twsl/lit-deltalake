@@ -38,6 +38,7 @@ def create_pytorch_dataloader(
     prefetch_factor: int | None = None,
     multiprocessing_context: str | None = None,
     drop_last: bool = False,
+    snapshot_every_n_steps: int | None = 1,
     batch_format: Literal["default", "tensordict"] = "default",
     reader: DeltaReader | None = None,
     backend: Literal["delta-rs", "spark", "sail"] = "delta-rs",
@@ -93,6 +94,7 @@ def create_pytorch_dataloader(
             prefetch_factor=prefetch_factor,
             multiprocessing_context=multiprocessing_context,
             drop_last=drop_last,
+            snapshot_every_n_steps=snapshot_every_n_steps,
             batch_format=batch_format,
         ),
     )

@@ -24,7 +24,7 @@ dependencies = [
     "lightning>=2.6.6",
     "pyarrow>=26.0.1",
     "torch>=2.15.0",
-    "lightning>=2.6.6"
+    "torchdata>=0.11.0",
 ]
 
 [project.optional-dependencies]

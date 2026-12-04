@@ -1,8 +1,10 @@
 from abc import ABC, abstractmethod
 from collections.abc import Iterator
 from dataclasses import dataclass
+from typing import Any
 
 import pyarrow as pa
+from torch.distributed.checkpoint.stateful import Stateful
 
 from lit_deltalake.readers.types import DeltaScan
 
@@ -23,10 +25,26 @@ class ReaderCapabilities:
     supports_source_sharding: bool = False
 
 
-class DeltaReader(ABC):
+class DeltaReader(ABC, Stateful):
     """Read a Delta table scan as Arrow record batches."""
 
     capabilities = ReaderCapabilities()
+    checkpoint_shard_order: str | None = None
+
+    def __init__(self) -> None:
+        """Initialize serializable reader-owned state."""
+        super().__init__()
+        self._state: dict[str, Any] = {}
+
+    def state_dict(self) -> dict[str, Any]:
+        """Return a shallow copy of serializable reader-owned state."""
+        return dict(getattr(self, "_state", {}))
+
+    def load_state_dict(self, state_dict: dict[str, Any]) -> None:
+        """Restore serializable reader-owned state without mutating runtime sessions."""
+        if not isinstance(state_dict, dict):
+            raise TypeError("reader state must be a dictionary.")
+        self._state = dict(state_dict)
 
     @abstractmethod
     def scan(self, request: DeltaScan) -> Iterator[pa.RecordBatch]:
@@ -45,3 +63,7 @@ class DeltaReader(ABC):
         """Return exact scan cardinality when it is cheap and reliable."""
         del request
         return None
+
+    def resolve_version(self, request: DeltaScan) -> int | None:
+        """Return the concrete Delta table version for a scan when available."""
+        return request.version

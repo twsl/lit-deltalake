@@ -27,6 +27,7 @@ class SparkDeltaReader(DeltaReader):
         Args:
             session: Optional caller-owned Spark or Spark Connect session.
         """
+        super().__init__()
         self.session = session or self._get_active_session()
 
     @override

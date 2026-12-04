@@ -12,6 +12,11 @@ class DeltaRsReader(DeltaReader):
     """Read Delta table snapshots through delta-rs and PyArrow."""
 
     capabilities = ReaderCapabilities(supports_keyed_lookup=True, exact_length=True, supports_source_sharding=True)
+    checkpoint_shard_order = "fragment_path_v1"
+
+    def __init__(self) -> None:
+        """Initialize the stateless delta-rs reader."""
+        super().__init__()
 
     def scan(self, request: DeltaScan) -> Iterator["pa.RecordBatch"]:
         """Yield Arrow record batches for a Delta-rs table scan.
@@ -44,7 +49,7 @@ class DeltaRsReader(DeltaReader):
         )
         dataset = table.to_pyarrow_dataset()
         expression = self._to_arrow_filter(ds, request.filters)
-        fragments = dataset.get_fragments(filter=expression)
+        fragments = sorted(dataset.get_fragments(filter=expression), key=lambda fragment: fragment.path)
         for fragment_index, fragment in enumerate(fragments):
             if fragment_index % shard_count != shard_id:
                 continue
@@ -64,6 +69,17 @@ class DeltaRsReader(DeltaReader):
             storage_options=dict(request.storage_options or {}),
         )
         return table.to_pyarrow_dataset().count_rows(filter=self._to_arrow_filter(ds, request.filters))
+
+    def resolve_version(self, request: DeltaScan) -> int:
+        """Return the pinned Delta table version for a Delta-rs scan."""
+        if request.version is not None:
+            return request.version
+        delta_table_class, _ = self._load_dependencies()
+        table = delta_table_class(
+            request.table_uri,
+            storage_options=dict(request.storage_options or {}),
+        )
+        return int(table.version())
 
     @staticmethod
     def _load_dependencies() -> tuple[Any, Any]:

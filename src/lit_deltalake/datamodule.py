@@ -24,6 +24,7 @@ class DeltaDataLoaderConfig:
     prefetch_factor: int | None = None
     multiprocessing_context: str | None = None
     drop_last: bool = False
+    snapshot_every_n_steps: int | None = 1
     batch_format: Literal["default", "tensordict"] = "default"
 
 
@@ -42,6 +43,7 @@ class DeltaDataModule[SampleT](lightning.LightningDataModule):
         prefetch_factor: int | None = None,
         multiprocessing_context: str | None = None,
         drop_last: bool = False,
+        snapshot_every_n_steps: int | None = 1,
         batch_format: Literal["default", "tensordict"] = "default",
         train_loader_config: DeltaDataLoaderConfig | None = None,
         validation_loader_config: DeltaDataLoaderConfig | None = None,
@@ -60,6 +62,7 @@ class DeltaDataModule[SampleT](lightning.LightningDataModule):
             prefetch_factor: Number of batches loaded in advance by each worker.
             multiprocessing_context: Multiprocessing context used by workers.
             drop_last: Whether to drop the final incomplete batch.
+            snapshot_every_n_steps: Worker-state snapshot interval used for checkpoints.
             batch_format: Batch collation format.
             train_loader_config: Optional training DataLoader overrides.
             validation_loader_config: Optional validation DataLoader overrides.
@@ -77,6 +80,7 @@ class DeltaDataModule[SampleT](lightning.LightningDataModule):
             prefetch_factor=prefetch_factor,
             multiprocessing_context=multiprocessing_context,
             drop_last=drop_last,
+            snapshot_every_n_steps=snapshot_every_n_steps,
             batch_format=batch_format,
         )
         self.train_loader_config = train_loader_config
@@ -135,5 +139,6 @@ class DeltaDataModule[SampleT](lightning.LightningDataModule):
             prefetch_factor=config.prefetch_factor,
             multiprocessing_context=config.multiprocessing_context,
             drop_last=config.drop_last,
+            snapshot_every_n_steps=config.snapshot_every_n_steps,
             batch_format=config.batch_format,
         )

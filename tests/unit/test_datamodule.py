@@ -62,7 +62,7 @@ def test_datamodule_applies_stage_loader_overrides() -> None:
         batch_size=4,
         num_workers=0,
         drop_last=True,
-        train_loader_config=DeltaDataLoaderConfig(batch_size=2, drop_last=True),
+        train_loader_config=DeltaDataLoaderConfig(batch_size=2, drop_last=True, snapshot_every_n_steps=8),
         validation_loader_config=DeltaDataLoaderConfig(batch_size=4, drop_last=False, batch_format="tensordict"),
     )
 
@@ -72,6 +72,7 @@ def test_datamodule_applies_stage_loader_overrides() -> None:
     validation_loader = module.val_dataloader()
     assert train_loader.batch_size == 2
     assert train_loader.drop_last is True
+    assert train_loader.snapshot_every_n_steps == 8
     assert validation_loader.batch_size == 4
     assert validation_loader.drop_last is False
     assert getattr(validation_loader.collate_fn, "__name__", None) == "tensordict_collate"
