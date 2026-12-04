@@ -3,7 +3,6 @@ from dataclasses import dataclass
 from typing import Literal
 
 import lightning as lightning
-from torch.utils.data import DataLoader
 
 from lit_deltalake.dataloaders import DeltaDataLoader
 from lit_deltalake.datasets.iterable_dataset import DeltaIterableDataset
@@ -102,15 +101,15 @@ class DeltaDataModule[SampleT](lightning.LightningDataModule):
         if stage in {None, "test"}:
             self.data_test = self._create_dataset(self.test_factory, "test")
 
-    def train_dataloader(self) -> DataLoader[SampleT]:
+    def train_dataloader(self) -> DeltaDataLoader[SampleT]:
         """Return the training DataLoader."""
         return self._dataloader(self._require_dataset(self.data_train, "train"), self.train_loader_config)
 
-    def val_dataloader(self) -> DataLoader[SampleT]:
+    def val_dataloader(self) -> DeltaDataLoader[SampleT]:
         """Return the validation DataLoader."""
         return self._dataloader(self._require_dataset(self.data_val, "validation"), self.validation_loader_config)
 
-    def test_dataloader(self) -> DataLoader[SampleT]:
+    def test_dataloader(self) -> DeltaDataLoader[SampleT]:
         """Return the test DataLoader."""
         return self._dataloader(self._require_dataset(self.data_test, "test"), self.test_loader_config)
 
