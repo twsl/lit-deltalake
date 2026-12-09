@@ -23,6 +23,7 @@ class ReaderCapabilities:
     supports_keyed_lookup: bool = False
     exact_length: bool = False
     supports_source_sharding: bool = False
+    requires_spawn_workers: bool = False
 
 
 class DeltaReader(ABC, Stateful):

@@ -98,6 +98,7 @@ class DeltaIterableDataset(BaseDeltaDataset[SampleT], IterableDataset[SampleT]):
         self._resolve_version_if_needed()
         shard_id = rank * worker_count + worker_id
         shard_count = world_size * worker_count
+        stream_limit = self._per_stream_limit(world_size, shard_count)
         resume_at = self._row_positions.get(shard_id, 0)
 
         if self.shuffle_buffer_size:
@@ -107,6 +108,8 @@ class DeltaIterableDataset(BaseDeltaDataset[SampleT], IterableDataset[SampleT]):
                     if emitted < resume_at:
                         emitted += 1
                         continue
+                    if stream_limit is not None and emitted >= stream_limit:
+                        break
                     sample = self.transform_record(record)
                     emitted += 1
                     self._record_shard_progress(shard_id, emitted)
@@ -117,12 +120,16 @@ class DeltaIterableDataset(BaseDeltaDataset[SampleT], IterableDataset[SampleT]):
                     if emitted < resume_at:
                         emitted += 1
                         continue
+                    if stream_limit is not None and emitted >= stream_limit:
+                        break
                     emitted += 1
                     self._record_shard_progress(shard_id, emitted)
                     yield row
         else:
             emitted = resume_at
             for row in self._iter_rows(shard_id, shard_count, skip=resume_at):
+                if stream_limit is not None and emitted >= stream_limit:
+                    break
                 emitted += 1
                 self._record_shard_progress(shard_id, emitted)
                 yield row
@@ -304,6 +311,14 @@ class DeltaIterableDataset(BaseDeltaDataset[SampleT], IterableDataset[SampleT]):
             self._resolved_version = version
         self._expected_topology = dict(parsed_topology) if parsed_topology is not None else None
 
+    def _per_stream_limit(self, world_size: int, shard_count: int) -> int | None:
+        if world_size == 1 or not self.reader.capabilities.exact_length:
+            return None
+        row_count = self.reader.length(self._effective_scan())
+        if row_count is None:
+            return None
+        return row_count // shard_count
+
     def _iter_rows(self, shard_id: int, shard_count: int, *, skip: int = 0) -> Iterator[SampleT]:
         row_index = 0
         remaining_skip = skip
@@ -314,6 +329,14 @@ class DeltaIterableDataset(BaseDeltaDataset[SampleT], IterableDataset[SampleT]):
                     remaining_skip -= shard_rows
                     row_index += batch.num_rows
                     continue
+            if type(self).transform_shard is DeltaIterableDataset.transform_shard:
+                for record in self._select_shard_records(batch, shard_id, shard_count, row_index):
+                    if remaining_skip > 0:
+                        remaining_skip -= 1
+                        continue
+                    yield self.transform_record(record)
+                row_index += batch.num_rows
+                continue
             for sample in self.transform_shard(batch, shard_id, shard_count, row_index):
                 if remaining_skip > 0:
                     remaining_skip -= 1

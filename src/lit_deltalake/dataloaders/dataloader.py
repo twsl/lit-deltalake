@@ -81,6 +81,8 @@ class DeltaDataLoader(StatefulDataLoader[SampleT]):
             )
         if batch_format not in {"default", "tensordict"}:
             raise InvalidDatasetConfigurationError("batch_format must be 'default' or 'tensordict'.")
+        if num_workers > 0 and multiprocessing_context is None and dataset.reader.capabilities.requires_spawn_workers:
+            multiprocessing_context = "spawn"
 
         selected_collate_fn = (
             collate_fn

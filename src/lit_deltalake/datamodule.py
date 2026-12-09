@@ -1,6 +1,6 @@
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Literal
+from typing import Literal, cast
 
 import lightning as lightning
 
@@ -14,17 +14,17 @@ type DatasetFactory[SampleT] = DeltaIterableDataset[SampleT] | Callable[[], Delt
 
 @dataclass(frozen=True, slots=True)
 class DeltaDataLoaderConfig:
-    """DataLoader settings for a data module stage."""
+    """Stage DataLoader overrides; omitted fields inherit base module settings."""
 
-    batch_size: int = 1
-    num_workers: int = 0
-    pin_memory: bool = False
-    persistent_workers: bool = False
+    batch_size: int | None = None
+    num_workers: int | None = None
+    pin_memory: bool | None = None
+    persistent_workers: bool | None = None
     prefetch_factor: int | None = None
     multiprocessing_context: str | None = None
-    drop_last: bool = False
-    snapshot_every_n_steps: int | None = 1
-    batch_format: Literal["default", "tensordict"] = "default"
+    drop_last: bool | None = None
+    snapshot_every_n_steps: int | None = None
+    batch_format: Literal["default", "tensordict"] | None = None
 
 
 class DeltaDataModule[SampleT](lightning.LightningDataModule):
@@ -63,9 +63,9 @@ class DeltaDataModule[SampleT](lightning.LightningDataModule):
             drop_last: Whether to drop the final incomplete batch.
             snapshot_every_n_steps: Worker-state snapshot interval used for checkpoints.
             batch_format: Batch collation format.
-            train_loader_config: Optional training DataLoader overrides.
-            validation_loader_config: Optional validation DataLoader overrides.
-            test_loader_config: Optional test DataLoader overrides.
+            train_loader_config: Optional training DataLoader overrides; None fields inherit module settings.
+            validation_loader_config: Optional validation DataLoader overrides; None fields inherit module settings.
+            test_loader_config: Optional test DataLoader overrides; None fields inherit module settings.
         """
         super().__init__()
         self.train_factory = train_factory
@@ -128,16 +128,45 @@ class DeltaDataModule[SampleT](lightning.LightningDataModule):
     def _dataloader(
         self, dataset: DeltaIterableDataset[SampleT], config: DeltaDataLoaderConfig | None
     ) -> DeltaDataLoader[SampleT]:
-        config = config or self.loader_config
+        resolved = self._resolve_loader_config(config)
         return DeltaDataLoader(
             dataset,
-            batch_size=config.batch_size,
-            num_workers=config.num_workers,
-            pin_memory=config.pin_memory,
-            persistent_workers=config.persistent_workers,
-            prefetch_factor=config.prefetch_factor,
-            multiprocessing_context=config.multiprocessing_context,
-            drop_last=config.drop_last,
-            snapshot_every_n_steps=config.snapshot_every_n_steps,
-            batch_format=config.batch_format,
+            batch_size=resolved.batch_size,
+            num_workers=cast(int, resolved.num_workers),
+            pin_memory=cast(bool, resolved.pin_memory),
+            persistent_workers=cast(bool, resolved.persistent_workers),
+            prefetch_factor=resolved.prefetch_factor,
+            multiprocessing_context=resolved.multiprocessing_context,
+            drop_last=cast(bool, resolved.drop_last),
+            snapshot_every_n_steps=resolved.snapshot_every_n_steps,
+            batch_format=cast(Literal["default", "tensordict"], resolved.batch_format),
+        )
+
+    def _resolve_loader_config(self, config: DeltaDataLoaderConfig | None) -> DeltaDataLoaderConfig:
+        if config is None:
+            return self.loader_config
+        return DeltaDataLoaderConfig(
+            batch_size=config.batch_size if config.batch_size is not None else self.loader_config.batch_size,
+            num_workers=config.num_workers if config.num_workers is not None else self.loader_config.num_workers,
+            pin_memory=config.pin_memory if config.pin_memory is not None else self.loader_config.pin_memory,
+            persistent_workers=(
+                config.persistent_workers
+                if config.persistent_workers is not None
+                else self.loader_config.persistent_workers
+            ),
+            prefetch_factor=(
+                config.prefetch_factor if config.prefetch_factor is not None else self.loader_config.prefetch_factor
+            ),
+            multiprocessing_context=(
+                config.multiprocessing_context
+                if config.multiprocessing_context is not None
+                else self.loader_config.multiprocessing_context
+            ),
+            drop_last=config.drop_last if config.drop_last is not None else self.loader_config.drop_last,
+            snapshot_every_n_steps=(
+                config.snapshot_every_n_steps
+                if config.snapshot_every_n_steps is not None
+                else self.loader_config.snapshot_every_n_steps
+            ),
+            batch_format=(config.batch_format if config.batch_format is not None else self.loader_config.batch_format),
         )
