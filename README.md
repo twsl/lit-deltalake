@@ -58,10 +58,14 @@ from torch import nn
 from torch.utils.data import DataLoader
 
 
+def equals_filter(column: object, value: object) -> object:
+    return column == value
+
+
 loader = create_pytorch_dataloader(
     "/path/to/training-table",
     columns=("feature_a", "feature_b", "label"),
-    filters=(Filter("split", lambda column, value: column == value, "train"),),
+    filters=(Filter("split", equals_filter, "train"),),
     batch_size=128,
     num_workers=4,
     multiprocessing_context="spawn",
@@ -102,6 +106,8 @@ class Classifier(lightning.LightningModule):
 trainer = lightning.Trainer(max_epochs=10)
 trainer.fit(Classifier(), datamodule=EventsDataModule())
 ```
+
+With `num_workers > 0`, define `Filter.function` as a module-level, pickleable callable. Inline lambdas and closures can fail when PyTorch uses the `spawn` multiprocessing context.
 
 ## Examples
 
