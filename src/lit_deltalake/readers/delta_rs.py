@@ -11,8 +11,12 @@ from lit_deltalake.utils.errors import BackendUnavailableError
 class DeltaRsReader(DeltaReader):
     """Read Delta table snapshots through delta-rs and PyArrow."""
 
-    capabilities = ReaderCapabilities(supports_keyed_lookup=True, exact_length=True, supports_source_sharding=True)
-    checkpoint_shard_order = "fragment_path_v1"
+    capabilities = ReaderCapabilities(
+        supports_keyed_lookup=True,
+        exact_length=True,
+        requires_spawn_workers=True,
+    )
+    checkpoint_shard_order = "fragment_path_row_round_robin_v1"
 
     def __init__(self) -> None:
         """Initialize the stateless delta-rs reader."""
@@ -30,35 +34,22 @@ class DeltaRsReader(DeltaReader):
             version=request.version,
             storage_options=dict(request.storage_options or {}),
         )
-        scanner = table.to_pyarrow_dataset().scanner(
-            columns=list(request.columns) if request.columns is not None else None,
-            filter=self._to_arrow_filter(ds, request.filters),
-            batch_size=request.batch_size,
-        )
-        yield from scanner.to_reader()
-
-    def scan_shard(self, request: DeltaScan, shard_id: int, shard_count: int) -> Iterator[pa.RecordBatch]:
-        """Yield batches from fragments deterministically assigned to one shard."""
-        if not 0 <= shard_id < shard_count:
-            raise ValueError("shard_id must be non-negative and less than shard_count.")
-        delta_table_class, ds = self._load_dependencies()
-        table = delta_table_class(
-            request.table_uri,
-            version=request.version,
-            storage_options=dict(request.storage_options or {}),
-        )
         dataset = table.to_pyarrow_dataset()
         expression = self._to_arrow_filter(ds, request.filters)
         fragments = sorted(dataset.get_fragments(filter=expression), key=lambda fragment: fragment.path)
-        for fragment_index, fragment in enumerate(fragments):
-            if fragment_index % shard_count != shard_id:
-                continue
+        for fragment in fragments:
             scanner = fragment.scanner(
                 columns=list(request.columns) if request.columns is not None else None,
                 filter=expression,
                 batch_size=request.batch_size,
             )
             yield from scanner.to_reader()
+
+    def scan_shard(self, request: DeltaScan, shard_id: int, shard_count: int) -> Iterator[pa.RecordBatch]:
+        """Yield full batches so the dataset can apply exact row-level sharding."""
+        if not 0 <= shard_id < shard_count:
+            raise ValueError("shard_id must be non-negative and less than shard_count.")
+        yield from self.scan(request)
 
     def length(self, request: DeltaScan) -> int:
         """Return the exact number of rows selected by a Delta-rs scan."""
