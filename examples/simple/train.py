@@ -12,9 +12,15 @@ from lit_deltalake.readers.types import ColumnSpec, Filter
 FEATURE_COLUMNS = ("amount_usd", "deposit_amount", "current_balance", "is_test")
 LABEL_COLUMN = "event_type"
 LABELS = ("deposit", "purchase", "transfer", "withdrawal")
-TRAIN_FILTERS = (Filter("is_test", lambda column, value: column == value, False),)
-TEST_FILTERS = (Filter("is_test", lambda column, value: column == value, True),)
 DEFAULT_TABLE_URI = Path(__file__).resolve().parents[2] / "data" / "sample_events"
+
+
+def equals_filter(column: object, value: object) -> object:
+    return column == value
+
+
+TRAIN_FILTERS = (Filter("is_test", equals_filter, False),)
+TEST_FILTERS = (Filter("is_test", equals_filter, True),)
 
 
 def _to_float(value: object) -> float:
@@ -73,6 +79,7 @@ def _arguments() -> ArgumentParser:
     parser.add_argument("--epochs", type=int, default=5)
     parser.add_argument("--learning-rate", type=float, default=1e-3)
     parser.add_argument("--num-workers", type=int, default=0)
+    parser.add_argument("--multiprocessing-context", choices=("fork", "spawn", "forkserver"))
     parser.add_argument("--shuffle-buffer-size", type=int, default=4096)
     return parser
 
@@ -92,6 +99,7 @@ def main() -> None:
         filters=TRAIN_FILTERS,
         batch_size=arguments.batch_size,
         num_workers=arguments.num_workers,
+        multiprocessing_context=arguments.multiprocessing_context,
         shuffle_buffer_size=arguments.shuffle_buffer_size,
     )
     test_loader = create_pytorch_dataloader(
@@ -101,6 +109,7 @@ def main() -> None:
         filters=TEST_FILTERS,
         batch_size=arguments.batch_size,
         num_workers=arguments.num_workers,
+        multiprocessing_context=arguments.multiprocessing_context,
     )
     trainer = lightning.Trainer(
         max_epochs=arguments.epochs,
