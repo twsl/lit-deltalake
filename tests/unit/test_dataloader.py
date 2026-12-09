@@ -48,6 +48,19 @@ def test_dataloader_forwards_configuration() -> None:
     assert loader.snapshot_every_n_steps == 5
 
 
+def test_dataloader_defaults_delta_rs_worker_context_to_spawn() -> None:
+    from lit_deltalake.readers import DeltaRsReader
+
+    loader = DeltaDataLoader(
+        make_dataset(DeltaRsReader()),
+        batch_size=2,
+        num_workers=1,
+    )
+
+    assert loader.multiprocessing_context is not None
+    assert loader.multiprocessing_context.get_start_method() == "spawn"
+
+
 def test_dataloader_allows_dataloader_overrides() -> None:
     def collate_fn(batch: list[Any]) -> list[Any]:
         return batch

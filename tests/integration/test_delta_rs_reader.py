@@ -49,6 +49,17 @@ def test_delta_rs_reader_streams_record_batches() -> None:
     assert [batch.num_rows for batch in batches] == [32, 32, 32, 4]
 
 
+def test_delta_rs_dataset_balances_rows_within_single_fragment(tmp_path: Path) -> None:
+    table_path = tmp_path / "table"
+    write_deltalake(str(table_path), pa.table({"id": list(range(7))}))
+    scan = DeltaScan(str(table_path), columns=("id",), batch_size=3)
+    dataset = DeltaIterableDataset(str(table_path), DeltaRsReader(), scan)
+
+    shards = [list(dataset._iter_rows(shard_id, shard_count=2)) for shard_id in range(2)]
+
+    assert [[row["id"] for row in shard] for shard in shards] == [[0, 2, 4, 6], [1, 3, 5]]
+
+
 def test_delta_rs_shard_assignment_is_independent_of_fragment_enumeration(tmp_path: Path) -> None:
     table_path = tmp_path / "table"
     for identifier in range(4):
@@ -73,12 +84,10 @@ def test_delta_rs_shard_assignment_is_independent_of_fragment_enumeration(tmp_pa
         def _load_dependencies() -> tuple[Any, Any]:
             return ReversedTable, ds
 
-    request = DeltaScan(str(table_path), columns=("id",))
+    scan = DeltaScan(str(table_path), columns=("id",))
     for shard_id in range(2):
-        original = [row for batch in DeltaRsReader().scan_shard(request, shard_id, 2) for row in batch.to_pylist()]
-        reversed_order = [
-            row for batch in ReversedReader().scan_shard(request, shard_id, 2) for row in batch.to_pylist()
-        ]
+        original = list(DeltaIterableDataset(str(table_path), DeltaRsReader(), scan)._iter_rows(shard_id, 2))
+        reversed_order = list(DeltaIterableDataset(str(table_path), ReversedReader(), scan)._iter_rows(shard_id, 2))
         assert reversed_order == original
 
 
@@ -88,7 +97,7 @@ def test_delta_rs_checkpoint_rejects_incompatible_shard_order(shard_order: str |
     dataset = DeltaIterableDataset(str(SAMPLE_TABLE), DeltaRsReader(), scan)
     next(iter(dataset))
     state = dataset.state_dict()
-    assert state["shard_order"] == "fragment_path_v1"
+    assert state["shard_order"] == "fragment_path_row_round_robin_v1"
     if shard_order is None:
         state.pop("shard_order")
     else:
