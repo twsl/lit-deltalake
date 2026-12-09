@@ -163,7 +163,7 @@ cython_debug/
 #  option (not recommended) you can uncomment the following to ignore the entire idea folder.
 #.idea/
 
-# default folders for storing artifacts excluded, but present for structure
+# Ignore generated data except curated sample data
 /data/*
 !/data/sample_events/
 !/data/sample_events/**

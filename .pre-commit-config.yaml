@@ -43,6 +43,7 @@ repos:
     rev: v1.0.1
     hooks:
       - id: check-json5
+        exclude: ^data/.*/_delta_log/.*\.json$
 
   - repo: https://github.com/PyCQA/bandit
     rev: 1.9.4
