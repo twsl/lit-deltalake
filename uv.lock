@@ -3846,7 +3846,7 @@ wheels = [
 
 [[package]]
 name = "tensordict"
-version = "0.15.6"
+version = "0.16.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "cloudpickle" },
@@ -3855,7 +3855,7 @@ dependencies = [
     { name = "torch" },
 ]
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/78/6a/afc9e529c87fc47d6b9d869d7d4906334b4153f75764338158da1f32a1cd/tensordict-0.15.6-py3-none-any.whl", hash = "sha256:fd4dc096ad5f98d9418a90ed572fdb1d1f1f3286c82b7dc138e9a4130a6ba5c3", size = 876045, upload-time = "2026-11-11T21:18:33.021Z" },
+    { url = "https://files.pythonhosted.org/packages/08/f0/3d87ed01bfd9cb0b4fa3dcb0abe42467e6bbfd0bb1366324306c588c7639/tensordict-0.16.0-py3-none-any.whl", hash = "sha256:39ae91bf80d360bdbf6c41cb563a9b80329710f45242f1bf7f8ff1acc4d759df", size = 926912, upload-time = "2026-12-19T17:27:23.944Z" },
 ]
 
 [[package]]
