@@ -1,9 +1,8 @@
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, TypeVar
 
 from torch.distributed.checkpoint.stateful import Stateful
-from typing_extensions import TypeVar
 
 SampleT = TypeVar("SampleT", default=dict[str, object])
 Record = dict[str, object]
